@@ -1,0 +1,45 @@
+.ink-math {
+  font-family: "Cambria Math", "STIX Two Math", math;
+  font-size: 1.08em;
+  color: inherit;
+  vertical-align: baseline;
+}
+.ink-math[display="block"] {
+  display: block math;
+  margin: .9em auto;
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: 1.2em;
+}
+.ink-math mtext { white-space: pre; font-family: "Cambria", "Microsoft YaHei", serif; }
+.ink-math .ink-bold { font-weight: 700; }
+.ink-math .ink-italic { font-style: italic; }
+.ink-math .ink-sans { font-family: "Segoe UI", sans-serif; }
+.ink-math .ink-script { font-family: "Lucida Calligraphy", cursive; }
+.ink-math .ink-mono { font-family: Consolas, monospace; }
+.ink-math-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+svg.ink-diagram { display: block; max-width: 100%; height: auto; margin: 1em auto; break-inside: avoid; }
+.ink-mermaid { display: block; }
+.ink-diagram-source { display: block; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ink-diagram.mermaid { color: #303548; background: white; border-radius: 3px; }
+.paper .katex-display { overflow-x: auto; overflow-y: hidden; padding: .15em 0; margin: .6em 0; }
+.paper .katex { white-space: normal; }
+[data-theme="Night"] .codebox :is(.hljs-docTag,.hljs-keyword,.hljs-type,.hljs-variable.language_) { color:#ff91ae; }
+[data-theme="Night"] .codebox :is(.hljs-title,.hljs-title.class_,.hljs-title.function_) { color:#d6bcff; }
+[data-theme="Night"] .codebox :is(.hljs-attribute,.hljs-attr,.hljs-literal,.hljs-number,.hljs-meta,.hljs-operator,.hljs-variable) { color:#98cfff; }
+[data-theme="Night"] .codebox :is(.hljs-string,.hljs-regexp,.hljs-template-variable) { color:#a6d8b5; }
+[data-theme="Night"] .codebox :is(.hljs-built_in,.hljs-symbol,.hljs-name,.hljs-selector-tag) { color:#efcba9; }
+[data-theme="Night"] .codebox :is(.hljs-comment,.hljs-code,.hljs-formula) { color:#9da9b5; }
+[data-theme="Night"] .codebox :is(.hljs-emphasis,.hljs-strong,.hljs-subst) { color:#e4e6e8; }
+.ink-comment { color: #748078; font-style: italic; }
+.ink-keyword { color: #a6266c; }
+.ink-literal, .ink-number { color: #1b639f; }
+.ink-function { color: #7650a0; }
+.ink-property, .ink-variable { color: #97592b; }
+.ink-string { color: #287748; }
+:is([data-theme="Night"], [data-theme="night"], .night) .ink-comment { color: #9ba7a0; }
+:is([data-theme="Night"], [data-theme="night"], .night) .ink-keyword { color: #f795be; }
+:is([data-theme="Night"], [data-theme="night"], .night) :is(.ink-literal, .ink-number) { color: #9dcff8; }
+:is([data-theme="Night"], [data-theme="night"], .night) .ink-function { color: #c5b0fc; }
+:is([data-theme="Night"], [data-theme="night"], .night) :is(.ink-property, .ink-variable) { color: #f2be97; }
+:is([data-theme="Night"], [data-theme="night"], .night) .ink-string { color: #abdb9f; }

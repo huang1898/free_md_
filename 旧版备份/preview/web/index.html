@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'self'">
+<meta name="referrer" content="no-referrer">
+<title>墨笺</title>
+<link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="enrich.css">
+<link rel="stylesheet" href="menus.css">
+<link rel="stylesheet" href="side.css">
+</head>
+<body>
+<div id="app">
+  <nav id="menubar"></nav>
+  <main id="main">
+    <aside id="side" hidden></aside>
+    <section id="work">
+      <nav id="toolbar" hidden></nav>
+      <div id="findbar" hidden>
+        <div><button id="expand" title="显示替换">›</button><input id="find" placeholder="查找" aria-label="查找">
+          <button id="case" title="区分大小写">Aa</button><button id="regex" title="正则表达式">.*</button>
+          <span id="matches"></span><button data-act="findPrev" title="上一个">↑</button><button data-act="findNext" title="下一个">↓</button><button id="hideFind">×</button></div>
+        <div id="replaceRow" hidden><input id="replacement" placeholder="替换为"><button id="replaceOne">替换</button><button id="replaceAll">全部替换</button></div>
+      </div>
+      <div id="scroll"><article class="paper" id="write" role="textbox" aria-label="Markdown 编辑区" aria-multiline="true" contenteditable="true" spellcheck="false"></article></div>
+      <textarea id="source" aria-label="Markdown 源代码" spellcheck="false" hidden></textarea>
+      <div id="tablebar" hidden></div>
+    </section>
+  </main>
+  <footer id="status">
+    <button data-act="sidebar" title="显示或隐藏侧边栏  Ctrl+Shift+L"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/></svg></button>
+    <button data-act="source" title="源代码模式  Ctrl+/"><svg viewBox="0 0 20 20"><path d="M6 5 1 10 6 15 M14 5 19 10 14 15 M12 3 8 17"/></svg></button>
+    <span id="mode"></span><button id="stats"></button>
+  </footer>
+  <div id="counter" hidden></div>
+  <div id="toast" hidden role="status"></div>
+</div>
+<article class="paper" id="output" hidden></article>
+<dialog id="dialog"><form method="dialog" id="form"></form></dialog>
+<script src="enrich.js"></script><script src="markdown.js"></script><script src="commands.js"></script>
+<script src="menus.js"></script><script src="side.js"></script><script src="editing.js"></script>
+<script src="find.js"></script><script src="export.js"></script><script src="app.js"></script>
+</body></html>

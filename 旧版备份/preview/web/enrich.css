@@ -1,0 +1,33 @@
+.ink-math {
+  font-family: "Cambria Math", "STIX Two Math", math;
+  font-size: 1.08em;
+  color: inherit;
+  vertical-align: baseline;
+}
+.ink-math[display="block"] {
+  display: block math;
+  margin: .9em auto;
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: 1.2em;
+}
+.ink-math mtext { white-space: pre; font-family: "Cambria", "Microsoft YaHei", serif; }
+.ink-math .ink-bold { font-weight: 700; }
+.ink-math .ink-italic { font-style: italic; }
+.ink-math .ink-sans { font-family: "Segoe UI", sans-serif; }
+.ink-math .ink-script { font-family: "Lucida Calligraphy", cursive; }
+.ink-math .ink-mono { font-family: Consolas, monospace; }
+.ink-math-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+svg.ink-diagram { display: block; max-width: 100%; height: auto; margin: 1em auto; break-inside: avoid; }
+.ink-comment { color: #748078; font-style: italic; }
+.ink-keyword { color: #a6266c; }
+.ink-literal, .ink-number { color: #1b639f; }
+.ink-function { color: #7650a0; }
+.ink-property, .ink-variable { color: #97592b; }
+.ink-string { color: #287748; }
+:is([data-theme="Night"], [data-theme="night"], .night) .ink-comment { color: #9ba7a0; }
+:is([data-theme="Night"], [data-theme="night"], .night) .ink-keyword { color: #f795be; }
+:is([data-theme="Night"], [data-theme="night"], .night) :is(.ink-literal, .ink-number) { color: #9dcff8; }
+:is([data-theme="Night"], [data-theme="night"], .night) .ink-function { color: #c5b0fc; }
+:is([data-theme="Night"], [data-theme="night"], .night) :is(.ink-property, .ink-variable) { color: #f2be97; }
+:is([data-theme="Night"], [data-theme="night"], .night) .ink-string { color: #abdb9f; }

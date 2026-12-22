@@ -1,0 +1,113 @@
+#menubar {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  flex: none;
+  height: 20px;
+  width: 100%;
+  user-select: none;
+  cursor: default;
+  background: var(--bg, #fff);
+  color: var(--fg, #1e1e1e);
+  font: 12px/20px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+#menubar .menu-title {
+  display: inline-block;
+  box-sizing: border-box;
+  padding: 0 6px;
+  text-align: center;
+  min-width: 50px;
+  flex: 0 1 auto;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: inherit;
+  background: none;
+}
+
+#menubar .menu-title:hover, #menubar .menu-title[aria-expanded=true] {
+  background: var(--hover, #e9eef5);
+}
+
+.ink-menu {
+  position: fixed;
+  box-sizing: border-box;
+  z-index: 10000;
+  min-width: min(258px, calc(100vw - 4px));
+  max-width: min(520px, calc(100vw - 4px));
+  width: max-content;
+  max-height: calc(100vh - 6px);
+  padding: 5px 0;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 8px;
+  box-shadow: 0 3px 16px #0003, 0 0 4px #0001;
+  background: var(--bg, #fff);
+  color: var(--fg, #1e1e1e);
+  font: 12px/24px "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  user-select: none;
+  cursor: default;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ink-menu .menu-item {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) max-content 26px;
+  align-items: center;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border-radius: 3px;
+}
+
+.ink-menu .menu-item.is-active {
+  background: var(--hover, #e9eef5);
+}
+
+.ink-menu .menu-item[aria-disabled=true] {
+  color: var(--muted, #999);
+  opacity: .6;
+}
+
+.ink-menu .menu-check {
+  text-align: center;
+  font: 13px "Segoe UI Symbol", sans-serif;
+}
+
+.ink-menu .menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ink-menu .menu-key {
+  margin-left: 26px;
+  font: 12px "Segoe UI", sans-serif;
+  opacity: .85;
+}
+
+.ink-menu .menu-arrow {
+  justify-self: center;
+  width: 0;
+  height: 0;
+  border-left: 4px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  opacity: .8;
+}
+
+.ink-menu .menu-separator {
+  height: 1px;
+  margin: 5px 1px;
+  background: var(--line, #ddd);
+}
+
+@media print {
+  #menubar, .ink-menu { display: none !important; }
+}
