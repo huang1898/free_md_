@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { apply, tableAt } = require('../web/commands.js');
+const { apply, tableAt, cellsOf } = require('../web/commands.js');
 
 const again = (id, r, arg) => apply(id, r.text, r.from, r.to, arg);
 const end = (id, text) => apply(id, text, text.length);
@@ -103,6 +103,59 @@ test('非标准外框、转义竖线和粘贴 TSV 表格', () => {
   const fenced = '```txt\n' + text + '\n```';
   assert.equal(tableAt(fenced, 8), null);
   assert.equal(apply('rowAbove', fenced, 9), null);
+});
+
+test('渲染和导航共享同一组源码偏移，转义点、竖线和代码内容不丢失', () => {
+  const cases = [
+    ['| 0\\.1 | 2\\.4\\.8 |', ['0\\.1', '2\\.4\\.8']],
+    ['| a\\|b | c |', ['a\\|b', 'c']],
+    ['| a\\\\| b |', ['a\\\\', 'b']],
+    ['| a\\\\\\|b | c |', ['a\\\\\\|b', 'c']],
+    ['| `a|b` | c |', ['`a|b`', 'c']],
+    ['|`a|b\\`|c|', ['`a|b\\`','c']],
+    ['|``a|b\\``|c|', ['``a|b\\``','c']],
+    ['| ``a`|b`` | c |', ['``a`|b``', 'c']],
+    ['| `未闭合 | c |', ['`未闭合', 'c']],
+    ['| \\`a | b |', ['\\`a', 'b']],
+    ['| 中文😀 |  |', ['中文😀', '']],
+    ['名称 | 描述', ['名称', '描述']]
+  ];
+  for (const [line, expected] of cases) {
+    const cells = cellsOf(line);
+    assert.deepEqual(cells.map(c => c.value), expected, line);
+    for (const c of cells) assert.equal(line.slice(c.from, c.to), c.value);
+  }
+  assert.equal(cellsOf('文字 \\| 转义'), null);
+  assert.equal(cellsOf('`a|b`'), null);
+});
+
+test('行内代码和未成表的转义竖线不干扰相邻表格，修改列不拆分原文', () => {
+  const table = '| 版本 | 备注 | 名称 |\n| --- | --- | --- |\n| 0\\.1 | ``a`|b`` | 甲\\|乙 |';
+  const code = table.indexOf('``');
+  assert.equal(tableAt(table, code).cols, 3);
+  assert.equal(selection(apply('tab', table, table.indexOf('0'))), '``a`|b``');
+  assert.equal(selection(apply('tab', table, code)), '甲\\|乙');
+  const extra = apply('colRight', table, code);
+  assert.equal(again('deleteCol', extra).text, table);
+  const doc = 'a\\|b\n' + table;
+  assert.equal(tableAt(doc, doc.indexOf('甲')).col, 2);
+  const first = apply('shiftTab', table, table.indexOf('版本'));
+  assert.equal(first.from, table.indexOf('版本'));
+  assert.equal(first.from, first.to);
+});
+
+test('表格中间的分隔符样式数据行不会使后续编辑误更改表头', () => {
+  const table='| 版本 | 描述 |\n| --- | ---: |\n| 0\\.1 | 初版 |\n| --- | --- |\n| 0\\.2 | 修订 |';
+  const pos=table.indexOf('修订');
+  assert.deepEqual(tableAt(table,pos),{row:3,col:1,rows:4,cols:2,from:0,to:table.length});
+  const changed=apply('alignCenter',table,pos);
+  assert.equal(changed.text,table.replace('---:',':---:'));
+});
+
+test('表格 TSV 中保留完整行内代码、反斜杠和文字竖线', () => {
+  const tsv='版本\t备注\n0\\.1\t`a|b`';
+  assert.equal(apply('table',tsv,0,tsv.length,{rows:2,cols:2}).text,
+    '| 版本 | 备注 |\n| --- | --- |\n| 0\\.1 | `a|b` |');
 });
 
 test('链接图片用 Markdown 转义，脚注自动查重，已有 YAML 不重复创建', () => {

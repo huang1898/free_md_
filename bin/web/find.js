@@ -110,11 +110,12 @@
         if (result.error) return fail(result.error);
         const now = api.get();
         if (bar.hidden || now.text !== text) return;
+        if (now.from !== from || now.to !== to) return refresh();
         if (result.edit) {
-          if (now.readonly || now.from !== from || now.to !== to) return refresh();
+          if (now.readonly) return refresh();
           api.apply(result.edit, false);
           if (mode === 'all') api.toast('已替换 ' + result.count + ' 处。');
-          request(mode === 'all' ? 'count' : 'initial');
+          request(mode === 'all' ? 'count' : from===to ? 'next' : 'initial');
           return;
         }
         const { count, hit } = result;
@@ -140,7 +141,7 @@
   function run(id) {
     const opening = id === 'find' || id === 'replace';
     const { text, from, to, readonly } = api.get();
-    if (opening && to > from && to - from <= 512) {
+    if (opening && (bar.hidden || !bar.contains(document.activeElement)) && to > from && to - from <= 512) {
       const selected = text.slice(from, to);
       if (!selected.includes('\n')) field.value = selected;
     }

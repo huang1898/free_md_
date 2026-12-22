@@ -25,7 +25,7 @@
           <span id="matches"></span><button data-act="findPrev" title="上一个">↑</button><button data-act="findNext" title="下一个">↓</button><button id="hideFind">×</button></div>
         <div id="replaceRow" hidden><input id="replacement" placeholder="替换为"><button id="replaceOne">替换</button><button id="replaceAll">全部替换</button></div>
       </div>
-      <div id="scroll"><article class="paper" id="write" role="textbox" aria-label="Markdown 编辑区" aria-multiline="true" contenteditable="true" spellcheck="false"></article></div>
+      <div id="scroll"><article class="paper" id="write" role="textbox" aria-label="Markdown 编辑区" aria-multiline="true" contenteditable="false" spellcheck="false"></article></div>
       <div id="source-wrap" hidden><pre id="paint" class="codebox" aria-hidden="true"></pre><textarea id="source" aria-label="Markdown 源代码" spellcheck="false"></textarea></div>
       <div id="tablebar" hidden></div>
     </section>
@@ -41,7 +41,7 @@
 <article class="paper" id="output" hidden></article>
 <dialog id="dialog"><form method="dialog" id="form"></form></dialog>
 <script src="vendor/render/katex.min.js"></script><script src="vendor/render/highlight.min.js"></script>
-<script src="enrich.js"></script><script src="markdown.js"></script><script src="commands.js"></script>
+<script src="enrich.js"></script><script src="commands.js"></script><script src="markdown.js"></script>
 <script src="menus.js"></script><script src="side.js"></script><script src="paste.js"></script><script src="editing.js"></script>
 <script src="find.js"></script><script src="export.js"></script><script src="app.js"></script>
 </body></html>

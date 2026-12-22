@@ -1,0 +1,33 @@
+// Loaded only into an isolated copy by the --self-test harness.
+window.smoke=async function({s,editor,run,call,open,$,save,stats}) {
+  const doc=s.text,checks=[];
+  const check=(label,ok)=>{if(!ok) throw Error(label); checks.push(label);};
+  const versions=()=>Array.from($('write').querySelector('table').rows).slice(1).map(row=>row.cells[0].innerText);
+  const raw=doc.split('\n').filter(line=>/^\|\s*\d+\\?\.\d/.test(line)).map(line=>line.split('|')[1].trim());
+  const expected=raw.map(n=>n.replace(/\\\./g,'.'));
+  check('包含目标版本表',expected[0]==='0.1' && expected[1]==='0.2' && expected.includes('0.11'));
+  check('完整版本列',JSON.stringify(versions())===JSON.stringify(expected));
+  await document.fonts.ready;
+  const first=$('write').querySelector('table'),lineHeight=parseFloat(getComputedStyle(first.rows[1].cells[0]).lineHeight);
+  const unbroken=el=>{let r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().height<lineHeight*1.3;};
+  check('日期列不割裂',Array.from(first.rows).slice(1).every(row=>unbroken(row.cells[2])));
+  check('版本列不割裂',Array.from(first.rows).slice(1).every(row=>unbroken(row.cells[0])));
+  stats();await call('snapshot');
+  const sourceOffset=doc.indexOf(raw[0]);
+  editor.jump(sourceOffset+1);
+  check('移入单元格',versions()[0]==='0.1');
+  await run('source');
+  check('源码完全一致',$('source').value===doc);
+  await run('source');check('模式切换保持文本',s.text===doc && versions()[1]==='0.2');
+  editor.jump(sourceOffset+raw[0].length);
+  editor.replace('X');check('编辑仅影响目标文本',s.text===doc.slice(0,sourceOffset+raw[0].length)+'X'+doc.slice(sourceOffset+raw[0].length));
+  await run('undo');check('撤销恢复全部转义',s.text===doc);
+  check('保存并回读',await save() && await open(s.path,{reload:true}) && s.text===doc);
+  const txt=Exporter.copy(doc,s,'copyPlain');
+  check('复制表格',txt.includes('0.1\t') && txt.includes('0.2\t') && !txt.includes('0\\.1\t'));
+  const data=await Exporter.run('html',{text:doc,path:s.path,media:s.media,remote:false},async(op,req)=>op==='export'?req.data:null);
+  const html=new DOMParser().parseFromString(data,'text/html');
+  const exported=Array.from(html.querySelector('table').rows).slice(1).map(r=>r.cells[0].textContent);
+  check('独立 HTML 的整列版本号',JSON.stringify(exported)===JSON.stringify(expected));
+  await call('report',{data:JSON.stringify({checks,rows:raw.length,escaped:raw.filter(r=>r.includes('\\.')).length})});
+};

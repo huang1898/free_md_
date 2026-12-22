@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const $=id=>document.getElementById(id), esc=Markdown.esc;
-let serial=0, pending=new Map(), test=false, guide='', editor, changing=false, saving=false;
+let serial=0, pending=new Map(), test=false, guide='', editor, changing=false, saving=false, exporting=false;
 let saved='', lastTitle='', historyClosed=[], draftTimer, autoTimer, toastTimer, updateCount, prevStats='', external=false;
 const prefs={theme:'Github',tab:'tree',sidebar:false,toolbar:false,statusbar:true,spellcheck:false,remote:false,
   autosave:false,pair:false,width:800,size:16,zoom:100,remember:false};
@@ -58,16 +58,17 @@ function title() {
 }
 function draft() {
   clearTimeout(draftTimer);
-  if(!s.dirty||test) return localStorage.removeItem(draftId);
-  try {localStorage.setItem(draftId,JSON.stringify({path:s.path,text:s.text,time:Date.now()}));}
-  catch {toast('草稿空间不足，请保存到磁盘。');}
+  if(!s.dirty||test) {localStorage.removeItem(draftId);return false;}
+  try {localStorage.setItem(draftId,JSON.stringify({path:s.path,text:s.text,time:Date.now()}));return true;}
+  catch {toast('草稿空间不足，请保存到磁盘。');return false;}
 }
 function stats() {
   const sel=s.from!==s.to;
   const raw=sel?s.text.slice(s.from,s.to):s.text;
   if(prevStats===raw && $('counter').hidden && !sel) return;
   prevStats=sel?null:raw;
-  const text=raw.replace(/!\[[^\]]*]\([^\n]*?\)/g,'').replace(/\[([^\]]+)]\([^)]+\)/g,'$1').replace(/<[^>]*>/g,'');
+  const text=raw.replace(/!\[[^\]]*]\([^\n]*?\)/g,'').replace(/\[([^\]]+)]\([^)]+\)/g,'$1').replace(/<[^>]*>/g,'')
+    .replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g,'$1');
   const words=text.replace(/^[ \t]*(?:#{1,6}|>|[-+*])\s+/gm,'').replace(/[*_~`]/g,'')
     .match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]|[\p{Script=Latin}\p{N}]+|[^\s-]/gu)?.length||0;
   $('stats').textContent=(sel?'选中 ':'')+words.toLocaleString('zh-CN')+' 词';
@@ -94,9 +95,9 @@ function tableBar() {
   bar.style.top=(r.top-w.top-bar.offsetHeight-2)+'px';
 }
 function selected() {
-  const line=s.text.slice(s.pos>0?s.text.lastIndexOf('\n',s.pos-1)+1:0,s.pos+200);
-  s.heading=line.match(/^\s{0,3}(#{1,6})\s/)?.[1].length||0;
-  s.table=line.includes('|') && !!Commands.tableAt(s.text,s.pos);
+  const start=s.pos>0?s.text.lastIndexOf('\n',s.pos-1)+1:0;
+  s.heading=s.text.slice(start,start+10).match(/^[ \t]{0,3}(#{1,6})[ \t]/)?.[1].length||0;
+  s.table=s.source ? !!Commands.tableAt(s.text,s.pos) : !!editor.blockAt(s.pos)?.classList.contains('gridwrap');
   s.canUndo=editor.canUndo;s.canRedo=editor.canRedo;
   Side.active();tableBar();
   $('mode').textContent=[s.readonly?'只读':'',s.source?'行 '+s.text.slice(0,s.pos).split('\n').length+'　列 '+(s.pos-(s.pos?s.text.lastIndexOf('\n',s.pos-1):-1)):''].filter(Boolean).join('　');
@@ -105,8 +106,15 @@ function selected() {
 function changed() {
   title();Find.refresh();
   clearTimeout(draftTimer);draftTimer=setTimeout(draft,450);
+  scheduleSave();
+}
+function scheduleSave() {
   clearTimeout(autoTimer);
-  if(s.autosave && s.path && s.dirty && !s.readonly) autoTimer=setTimeout(()=>run('save'),1600);
+  if(!s.autosave || !s.path || !s.dirty || s.readonly || s.path===guide) return;
+  autoTimer=setTimeout(()=>{
+    if(changing || saving || exporting || editor.composing) return scheduleSave();
+    if(!s.readonly && s.dirty) run('save');
+  },1600);
 }
 function appearance() {
   document.documentElement.dataset.theme=s.theme;
@@ -146,7 +154,7 @@ async function preferences() {
   editor.focus();
 }
 async function save(copy=false) {
-  if(saving || editor.composing) return false;
+  if(saving || exporting || editor.composing) return false;
   if(s.path===guide) copy=true;
   clearTimeout(autoTimer);
   saving=true;
@@ -162,7 +170,7 @@ async function save(copy=false) {
       if(wasGuide) {s.readonly=false;appearance();}
       Side.update();
     }
-    editor.render(true,false);
+    if(moved && !editor.composing) editor.render(false,false);
     if(copy||moved) toast('已保存到 '+s.path);
     return !s.dirty;
   } finally {saving=false;}
@@ -174,9 +182,11 @@ async function confirmChange() {
   return answer==='No';
 }
 async function open(path='',opts={}) {
-  if(changing || saving || editor.composing) return false;
+  if(changing || saving || exporting || editor.composing) return false;
   if(path && s.path===path && !opts.reload) return true;
   changing=true;
+  clearTimeout(autoTimer);
+  if(opts.initial) s.locked=true;
   try {
     if(!opts.initial && !await confirmChange()) return false;
     const before=editor.revision;
@@ -198,7 +208,7 @@ async function open(path='',opts={}) {
     recent(doc.path);appearance();editor.reset();Side.update();stats();title();
     if(opts.text!=null) changed();
     return true;
-  } finally {s.locked=false;changing=false;}
+  } finally {s.locked=false;changing=false;scheduleSave();}
 }
 function guardEdit() {
   const path=s.path, rev=editor.revision, from=s.from, to=s.to;
@@ -265,13 +275,26 @@ async function run(id,arg) {
         const text=await call('importDocx');if(text!=null) return await open('',{text});return;
       }
       case 'export': case 'print': {
-        const result=await Exporter.run(id==='print'?'print':arg,{text:s.text,media:s.media,path:s.path,remote:s.remote},call);
-        if(result) toast('已导出到 '+result);return result;
+        if(saving||exporting) return false;
+        exporting=true;
+        try {
+          const result=await Exporter.run(id==='print'?'print':arg,{text:s.text,media:s.media,path:s.path,remote:s.remote},call);
+          if(result) toast('已导出到 '+result);return result;
+        } finally {exporting=false;}
       }
-      case 'close':
-        if(saving) return;
+      case 'close': {
+        if(saving||exporting) {toast('请等待保存或导出完成后再关闭。');return;}
         if($('dialog').open) {$('dialog').close();return;}
-        if(await confirmChange()) {clearTimeout(draftTimer);localStorage.removeItem(draftId);await call('close');}return;
+        changing=true;clearTimeout(autoTimer);
+        let closing=false;
+        try {
+          if(!await confirmChange()) return;
+          clearTimeout(draftTimer);
+          localStorage.removeItem(draftId);
+          await call('close');closing=true;
+        } finally {changing=false;if(!closing) scheduleSave();}
+        return;
+      }
       case 'preferences': return await preferences();
       case 'copy': case 'cut': case 'copyPlain': case 'copyMarkdown': case 'copyHtml': {
         const verify=guardEdit();
@@ -327,7 +350,7 @@ async function run(id,arg) {
         appearance();remember();toast(s.zoom+'%',950);return;
       case 'help':return await open(guide);
       case 'about':
-        await dialog('freemd 0.1.0','<p>Windows 版 Markdown 编辑器 · x64</p><p>使用 Ctrl+/ 切换源码，按 F1 打开使用指南。<br>此工具为独立实现，与 Typora 无关联。</p>','关闭','');
+        await dialog('freemd 0.1.1','<p>Windows 版 Markdown 编辑器 · x64</p><p>使用 Ctrl+/ 切换源码，按 F1 打开使用指南。<br>此工具为独立实现，与 Typora 无关联。</p>','关闭','');
         editor.focus();return;
       default:return editor.command(id,arg);
     }
@@ -336,13 +359,15 @@ async function run(id,arg) {
 async function recovery() {
   const ids=Object.keys(localStorage).filter(k=>k.startsWith('ink.draft.')&&k!==draftId);
   for(const id of ids) {
-    const entry=JSON.parse(localStorage.getItem(id)||'null');
-    if(!entry || !entry.text) continue;
+    let entry;
+    try {entry=JSON.parse(localStorage.getItem(id));} catch {continue;}
+    if(!entry || typeof entry.text!=='string' || !entry.text || typeof entry.path!=='string') continue;
     const available=await navigator.locks.request(id,{ifAvailable:true},lock=>!!lock);
     if(!available) continue;
     const choice=await dialog('发现未保存的草稿','<p>'+esc(name(entry.path))+'<br>'+new Date(entry.time).toLocaleString()+'</p><p>恢复为未命名文档，保留原文件。</p>','恢复','稍后');
     if(choice && await open('',{text:entry.text})) {
-      draft();localStorage.removeItem(id);return true;
+      if(draft()) localStorage.removeItem(id);
+      return true;
     }
   }
   return false;
@@ -381,12 +406,15 @@ async function init() {
     script.onerror=()=>failure(Error('找不到测试模块'));document.head.append(script);
   }
   window.addEventListener('focus',async()=>{
-    if(!s.path||saving||changing||test||external) return;
+    if(!s.path||saving||changing||exporting||test||external) return;
     let rev=editor.revision, path=s.path;
     try {
       if(await call('changed') && path===s.path && rev===editor.revision && !changing && !saving) {
         if(s.dirty) {external=true;toast('文件已在外部修改，保存时将提示处理冲突。',6000);}
-        else {const pos=s.pos;await open(path,{reload:true});editor.jump(Math.min(pos,s.text.length));toast('已载入磁盘上的更改');}
+        else if(!exporting) {
+          const pos=s.pos;
+          if(await open(path,{reload:true})) {editor.jump(Math.min(pos,s.text.length));toast('已载入磁盘上的更改');}
+        }
       }
     }catch(e) {toast(e.message);}
   });

@@ -29,7 +29,7 @@ internal static class ExchangeTests
     }
     static XElement Read(ZipArchive zip, string name)
     {
-        using(var reader = zip.GetEntry(name).Open()) return XElement.Load(reader);
+        using(var reader = zip.GetEntry(name).Open()) return XElement.Load(reader,LoadOptions.PreserveWhitespace);
     }
     static void VerifyWordPackage(string path)
     {
@@ -107,6 +107,67 @@ internal static class ExchangeTests
             Check(content.Contains(expected),"RTF "+expected);
         Check(content.Last()=='}',"RTF end");
     }
+    static void Escapes(string root,string source)
+    {
+        string markdown = @"# 版本 0\.1
+
+**2\.4\.8** [v0\.2](https://example.org/v0.2) pd_filter_alpha \*literal\* C:\work\doc.md
+
+version:\.1 *a\*b*
+
+| Version | Description | Note |
+| --- | --- | --- |
+| 0\.1 | data\|value | `0\.2` |
+|| `a|b` ||
+| 0.2 | end\\| tail |
+| 0\.11 | C:\work\doc.md | \*not italic\* |
+
+````text
+0\.3
+```
+0\.4
+````";
+        foreach (var kind in new[] {"docx","epub","rtf"})
+        {
+            var path = Path.Combine(root,"escapes."+kind);
+            Exchange.Export(kind,path,markdown,source,"正式书名");
+            if (kind == "rtf")
+            {
+                string rtf = File.ReadAllText(path);
+                Check(rtf.Contains("0.1") && rtf.Contains("2.4.8") && rtf.Contains("v0.2"), "RTF punctuation escapes");
+                Check(rtf.Contains("pd_filter_alpha") && rtf.Contains("*literal*") && rtf.Contains(@"C:\\work\\doc.md"), "RTF literals");
+                Check(rtf.Contains(@"0\\.2") && rtf.Contains(@"0\\.3") && rtf.Contains(@"0\\.4"), "RTF code escapes");
+                continue;
+            }
+            bool word = kind=="docx";
+            if (word)
+            {
+                string imported = Exchange.Import(path);
+                Check(imported.Contains("````\n0\\.3\n```\n0\\.4\n````"), "Preserve a literal fence during DOCX import");
+                Check(imported.Contains("|  | `a|b` |  |"), "A pipe inside inline code remains literal on DOCX import");
+                Check(imported.Contains("| 0.2 | end\\\\ | tail |"), "A literal trailing backslash survives a table roundtrip");
+                Check(imported.Contains(@"| 0.11 | C:\work\doc.md |"), "Native Windows path stays readable in a table");
+            }
+            using (var file = File.OpenRead(path))
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Read))
+            {
+                var body = Read(zip,word?"word/document.xml":"EPUB/text.xhtml");
+                if (!word) Check(Read(zip,"EPUB/package.opf").Descendants().Single(e=>e.Name.LocalName=="title").Value=="正式书名", "EPUB title uses destination name");
+                Check(body.Value.Contains("版本 0.1") && body.Value.Contains("2.4.8 v0.2"), kind+" punctuation escapes");
+                Check(body.Value.Contains("version:.1 a*b"),kind+" escaped punctuation inside emphasis and after a colon");
+                Check(body.Value.Contains(@"pd_filter_alpha *literal* C:\work\doc.md"),kind+" preserve plain identifiers and paths");
+                var rows = body.Descendants().Where(e=>e.Name.LocalName=="tr").Select(row=>row.Elements()
+                    .Where(c=>c.Name.LocalName=="tc" || c.Name.LocalName=="td" || c.Name.LocalName=="th")
+                    .Select(c=>c.Value).ToArray()).ToArray();
+                Check(rows.Length==5,kind+" table row count");
+                Check(rows[4].SequenceEqual(new[]{"0.11",@"C:\work\doc.md","*not italic*"}),kind+" preserve Windows path in table");
+                Check(rows[1].SequenceEqual(new[]{"0.1","data|value",@"0\.2"}),kind+" escaped pipe, period and literal code");
+                Check(rows[2].SequenceEqual(new[]{"","a|b",""}),kind+" empty edge cells and pipe in code");
+                Check(rows[3].SequenceEqual(new[]{"0.2",@"end\","tail"}),kind+" even backslashes before delimiter");
+                Check(body.Value.Contains(@"0\.3") && body.Value.Contains("```") && body.Value.Contains(@"0\.4"),kind+" long code fence");
+            }
+        }
+    }
     static int Main()
     {
         string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Inkstone-Exchange-"+Guid.NewGuid().ToString("N"))).FullName;
@@ -127,6 +188,7 @@ internal static class ExchangeTests
             DocxTests(root,markdown,source);
             EpubTests(root,markdown,source);
             RtfTests(root,markdown,source);
+            Escapes(root,source);
             Check(File.ReadAllText(source)==markdown,"Original intact");
             Check(Directory.GetFiles(root,"*.tmp").Length==0,"No temp files left");
             Console.WriteLine("Exchange: {0} checks passed.",count);

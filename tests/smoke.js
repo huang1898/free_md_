@@ -88,6 +88,17 @@ window.smoke=async function({s,editor,run,call,open,$,save,stats,guide}) {
   check('拒绝把选区写入另一文档',refused);
   editor.apply({text:doc,from:0,to:0});await save();
   check('恢复副本',s.text===doc);
+  const protocol='|版本|描述|日期|\n|---|---|---|\n|0\\.1|初始|2024/8/12|\n|0\\.2|2\\.4\\.8 与 play\\_speed|2024/10/09|\n|0.11|A\\|B|2026/9/15|';
+  editor.apply({text:protocol,from:protocol.indexOf('\\.'),to:protocol.indexOf('\\.')});
+  const cells=()=>[...$('write').querySelectorAll('td')].map(n=>n.innerText);
+  check('表格版本号转义',cells().join('|')==='0.1|初始|2024/8/12|0.2|2.4.8 与 play_speed|2024/10/09|0.11|A|B|2026/9/15');
+  check('光标处隐藏转义前缀',!$('write').querySelector('.escape.shown') && !!$('write').querySelector('.escape'));
+  const tabText=Exporter.copy(protocol,s,'copyPlain');
+  check('纯文本复制转义',tabText.includes('0.2\t2.4.8 与 play_speed\t') && !tabText.includes('\\.'));
+  check('HTML 导出转义',!Exporter.copy(protocol,s,'copyHtml').includes('\\.'));
+  await run('source');check('源码保留全部反斜杠',$('source').value===protocol);
+  await run('source');check('切回预览不改写源码',s.text===protocol && cells()[0]==='0.1');
+  editor.apply({text:doc,from:0,to:0});
   await open(guide);check('指南',s.readonly && $('write').querySelectorAll('table').length>=3);
   check('使用指南名称',s.text.startsWith('# freemd '));
   await Enrich.hydrate($('write'));await document.fonts.ready;

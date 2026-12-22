@@ -46,6 +46,10 @@ internal static class DiskTests
         var mixed = Disk.Read(path);
         Disk.Save(path, mixed.text.Replace("C", "变动"), mixed.stamp, false);
         Check(File.ReadAllText(path) == "A\r\nB\n变动\rD", "Mixed line endings");
+        File.WriteAllText(path, "a\rb\nc", new UTF8Encoding(false));
+        var adjacent = Disk.Read(path);
+        Disk.Save(path, "a\n\nc", adjacent.stamp, false);
+        Check(Disk.Read(path).text == "a\n\nc", "Clearing the middle line must not collapse CR and LF");
         var binary = new byte[] {0, 5, 4, 0};
         File.WriteAllBytes(path, binary);
         Throws<InvalidDataException>(() => Disk.Read(path), "Refuse binary content");
@@ -95,6 +99,10 @@ internal static class DiskTests
         File.WriteAllLines(Path.Combine(sub, "大量.md"), Enumerable.Repeat("关键字", 450));
         Check(Disk.Search(root, "关键字").Length == 300, "Search result cap");
         Check(Disk.Search(root, "").Length == 0, "No empty queries");
+        string split = "🔬" + new string('a',39) + "needle" + new string('b',134) + "🎵";
+        File.WriteAllText(Path.Combine(root,"表情.md"), split);
+        string snippet = (string)Field(Disk.Search(root,"needle").Single(), "snippet");
+        Check(!Char.IsLowSurrogate(snippet.First()) && !Char.IsHighSurrogate(snippet.Last()), "No split Unicode characters in search results");
     }
 
     static void ImageTests(string path)
@@ -107,6 +115,10 @@ internal static class DiskTests
         Check(Disk.ResolveImage(path, relative.Replace(" ", "%20")) == full, "URL spaces");
         Check(Disk.ResolveImage(path, new Uri(full).AbsoluteUri) == full, "File URI");
         Check(Disk.ResolveImage(null, full) == full, "Absolute local image");
+        string literal = Path.Combine(Path.GetDirectoryName(full), "封面%20图片.png");
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(full), "封面 图片.png"),png);
+        File.WriteAllBytes(literal,png);
+        Check(Disk.ResolveImage(null, literal) == literal, "Exact Windows path containing percent digits");
         foreach (string blocked in new[] { path, @"\\server\share\pic.png", "file://host/image.png", "https://host/a.png", "data:text/html,hi", "unknown.png", "C:/no.md:abc.png" })
             Check(Disk.ResolveImage(path, blocked) == null, "Block " + blocked);
         Throws<InvalidDataException>(() => Disk.SaveImage(path, new byte[] { 0 }), "Reject non-PNG");

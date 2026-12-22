@@ -14,6 +14,13 @@
     content.querySelectorAll('.syntax').forEach(n => n.remove());
     content.querySelectorAll('input[type=checkbox]').forEach(n => n.disabled = true);
     content.querySelectorAll('[contenteditable]').forEach(n => n.removeAttribute('contenteditable'));
+    // The editor handles local document links itself. Preserve portable,
+    // relative file references when the HTML leaves the editor.
+    for (const link of content.querySelectorAll('a[data-url][href="#"]')) {
+      const url=link.dataset.url.trim();
+      if (!/^[\\/]|[:\u0000-\u001f\u007f]/.test(url) && /\.(?:md|markdown|mdown|mkdn?|qmd|rmd|txt)(?:#.*)?$/i.test(url))
+        link.setAttribute('href',url.replaceAll('\\','/'));
+    }
     for (const img of content.querySelectorAll('img')) {
       img.removeAttribute('title');
       if (!img.hasAttribute('src')) missing(img, '未加载远程图片');
@@ -56,7 +63,9 @@
       else if (n.localName === 'svg') n.replaceWith([...n.querySelectorAll('text')].map(t => t.textContent).join(' '));
       else if (n.localName === 'input') n.replaceWith(n.checked ? '☒' : '☐');
       else if (n.localName === 'hr') n.replaceWith('———');
-      else n.replaceWith(n.parentElement.matches('.gap,.empty') ? '' : '\n');
+      // Empty cells have a direct BR for caret placement. Markdown line
+      // breaks are inside their own inline wrapper and must remain visible.
+      else n.replaceWith(n.parentElement.matches('.gap,.empty,td,th') ? '' : '\n');
     }
     content.querySelectorAll('.bullet').forEach(n => n.append(' '));
     return [...content.children].map(n => {

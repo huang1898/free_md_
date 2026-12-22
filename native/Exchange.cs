@@ -23,7 +23,15 @@ namespace Inkstone
         static readonly XNamespace WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
         static readonly XNamespace Pkg = "http://schemas.openxmlformats.org/package/2006/relationships";
         static readonly XNamespace H = "http://www.w3.org/1999/xhtml";
-        static readonly Regex Inlines = new Regex(@"(\*\*|__|~~|==|\x60|\*|_)(.+?)\1|(!?)\[([^\]\r\n]*)\]\(([^)\r\n]+)\)",
+        // Markdown escapes only ASCII punctuation. Treat code and native Windows paths as literals.
+        const string Escaped = @"\\([!-/:-@\[-\x60{-~])";
+        static readonly Regex Escapes = new Regex(Escaped);
+        static readonly Regex Inlines = new Regex(
+            @"(?<path>(?:(?<![a-zA-Z0-9_])[a-zA-Z]:\\|\\\\(?=[^\s\\]+\\))\S+)" +
+            @"|(?<escape>" + Escaped + @")|(?<mark>\x60+)(?<body>.+?)\k<mark>(?!\x60)" +
+            @"|(?<mark>\*\*|~~|==|\*)(?<body>(?:\\.|[^\\])+?)\k<mark>" +
+            @"|(?<![a-zA-Z0-9_])(?<mark>__?)(?<body>(?:\\.|[^\\])+?)\k<mark>(?![a-zA-Z0-9_])" +
+            @"|(?<image>!?)\[(?<label>(?:\\.|[^\]\\])*)\]\((?<url><[^>]+>|(?:[^()]|\([^()]*\))+)\)",
             RegexOptions.None, TimeSpan.FromSeconds(2));
         readonly List<Block> blocks = new List<Block>();
         readonly List<Picture> pictures = new List<Picture>();
@@ -108,31 +116,56 @@ namespace Inkstone
             int end = 0;
             foreach (Match m in Inlines.Matches(text))
             {
-                if (m.Index != end) spans.Add(new Span {text = text.Substring(end, m.Index - end)});
-                var span = new Span {type = m.Groups[1].Value, text = m.Groups[2].Value};
-                if (m.Groups[3].Success)
+                // Consume escaped delimiters before matching formatting, then unescape the whole text run once.
+                if (m.Groups["escape"].Success) continue;
+                if (m.Index != end) spans.Add(new Span {text = Escapes.Replace(text.Substring(end, m.Index - end), "$1")});
+                string marker = m.Groups["mark"].Value, content = m.Groups["body"].Value;
+                var span = new Span { type = marker };
+                if (m.Groups["path"].Success) span.text = m.Value;
+                else if (marker.StartsWith("`")) { span.type = "`"; span.text = content; }
+                else if (m.Groups["url"].Success)
                 {
-                    span.text = m.Groups[4].Value;
-                    string url = m.Groups[5].Value.Trim('<','>');
-                    if (m.Groups[3].Value == "!")
+                    span.text = Escapes.Replace(m.Groups["label"].Value, "$1");
+                    string url = m.Groups["url"].Value.Trim('<','>');
+                    if (m.Groups["image"].Value == "!")
                     {
                         span.image = GetPicture(url, span.text);
                         if (span.image == null) span.text = "[图片：" + span.text + "]";
                     }
                     else if (WebLink(url)) span.link = url;
                 }
+                else span.text = Escapes.Replace(content, "$1");
                 spans.Add(span);
                 end = m.Index + m.Length;
             }
-            if (end < text.Length) spans.Add(new Span {text = text.Substring(end)});
+            if (end < text.Length) spans.Add(new Span {text = Escapes.Replace(text.Substring(end), "$1")});
             return spans;
         }
 
         static string[] Cells(string line)
         {
-            string[] cells = Regex.Split(line.Trim().Trim('|'), @"(?<!\\)\|");
-            if (cells.Length > 64) throw new InvalidDataException("表格列数过多。");
-            return cells.Select(c => c.Trim().Replace(@"\|", "|")).ToArray();
+            line = line.Trim();
+            int start = line.StartsWith("|") ? 1 : 0;
+            var cells = new List<string>();
+            for (int i = start; i < line.Length; i++)
+            {
+                if (line[i] == '\\') { i++; continue; }
+                if (line[i] == '`')
+                {
+                    int j = i+1;
+                    while (j < line.Length && line[j]=='`') j++;
+                    int close = line.IndexOf(line.Substring(i,j-i), j, StringComparison.Ordinal);
+                    i = close < 0 ? j-1 : close+(j-i)-1;
+                    continue;
+                }
+                if (line[i] != '|') continue;
+                cells.Add(line.Substring(start,i-start).Trim());
+                if (cells.Count > 64) throw new InvalidDataException("表格列数过多。");
+                start = i+1;
+            }
+            if (start < line.Length || cells.Count == 0) cells.Add(line.Substring(start).Trim());
+            if (cells.Count > 64) throw new InvalidDataException("表格列数过多。");
+            return cells.ToArray();
         }
 
         Exchange(string markdown, string documentPath)
@@ -146,10 +179,16 @@ namespace Inkstone
                 if (blocks.Count >= 100000) throw new InvalidDataException("文档段落过多，请分开导出。");
                 var b = new Block {kind = "p", text = line};
                 blocks.Add(b);
-                if (line.StartsWith("```") || line.StartsWith("~~~"))
+                Match fence = Regex.Match(line, @"^ {0,3}(`{3,}|~{3,})");
+                if (fence.Success)
                 {
+                    string token = fence.Groups[1].Value;
                     int first = ++i;
-                    while (i < lines.Length && !lines[i].StartsWith(line.Substring(0, 3))) i++;
+                    for (; i < lines.Length; i++)
+                    {
+                        string closing = lines[i].Trim();
+                        if (closing.Length >= token.Length && closing.All(ch => ch == token[0])) break;
+                    }
                     b.kind = "code";
                     b.text = String.Join("\n", lines, first, i - first);
                     b.parts = new List<Span> {new Span {type = "`", text = b.text}};
@@ -178,7 +217,7 @@ namespace Inkstone
             }
         }
 
-        public static void Export(string kind, string path, string markdown, string documentPath)
+        public static void Export(string kind, string path, string markdown, string documentPath, string title = null)
         {
             if (kind != "docx" && kind != "epub" && kind != "rtf") throw new ArgumentException("不支持的导出格式。");
             path = Path.GetFullPath(path);
@@ -192,7 +231,7 @@ namespace Inkstone
                 {
                     if (kind == "rtf") exchange.Rtf(file);
                     else if (kind == "docx") exchange.Docx(file);
-                    else exchange.Epub(file, Path.GetFileNameWithoutExtension(path));
+                    else exchange.Epub(file, title ?? Path.GetFileNameWithoutExtension(path));
                 }
                 if (File.Exists(path)) File.Replace(tmp, path, null);
                 else File.Move(tmp, path);
@@ -526,28 +565,44 @@ namespace Inkstone
                 string alt = props == null ? "" : (string)props.Attribute("descr") ?? "";
                 return "!["+alt.Replace("]","\\]")+"](data:"+type+";base64,"+Convert.ToBase64String(data)+")";
             }
-            string Run(XElement run, bool code)
+            static string CodeFence(string value, int minimum)
+            {
+                int count = 0, length = minimum;
+                foreach (char ch in value)
+                {
+                    count = ch == '`' ? count + 1 : 0;
+                    if (count >= length) length = count + 1;
+                }
+                return new string('`',length);
+            }
+            string Run(XElement run, bool code, bool inTable)
             {
                 var content = new StringBuilder();
+                var pr = run.Element(W+"rPr") ?? E(W+"rPr");
+                var fonts = pr.Element(W+"rFonts");
+                bool mono = fonts != null && (string)fonts.Attribute(W+"ascii") == "Consolas";
                 foreach (var n in run.Elements())
                 {
-                    if (n.Name==W+"t") content.Append(n.Value);
+                    if (n.Name==W+"t") content.Append(inTable && !mono && !code
+                        ? Regex.Replace(n.Value, @"\\(?=[!-/:-@\[-\x60{-~]|$)", @"\\").Replace("|","\\|") : n.Value);
                     else if (n.Name==W+"tab") content.Append('\t');
                     else if (n.Name==W+"br" || n.Name==W+"cr") content.Append('\n');
                     else if (n.Name==W+"drawing") content.Append(Image(n));
                 }
-                var pr = run.Element(W+"rPr");
                 string text = content.ToString();
-                if (pr == null || code || String.IsNullOrWhiteSpace(text)) return text;
-                var fonts = pr.Element(W+"rFonts");
-                if (fonts != null && (string)fonts.Attribute(W+"ascii") == "Consolas") text = "\x60"+text+"\x60";
+                if (code || String.IsNullOrWhiteSpace(text)) return text;
+                if (mono)
+                {
+                    string fence = CodeFence(text,1);
+                    text = fence+text+fence;
+                }
                 if (Enabled(pr,"b")) text = "**"+text+"**";
                 if (Enabled(pr,"i")) text = "*"+text+"*";
                 if (Enabled(pr,"strike")) text = "~~"+text+"~~";
                 if (Enabled(pr,"highlight")) text = "=="+text+"==";
                 return text;
             }
-            string Paragraph(XElement paragraph)
+            string Paragraph(XElement paragraph, bool inTable = false)
             {
                 XElement pr = paragraph.Element(W+"pPr") ?? E(W+"pPr");
                 string style = Value(pr.Element(W+"pStyle")), name;
@@ -556,18 +611,22 @@ namespace Inkstone
                 var text = new StringBuilder();
                 foreach (var item in paragraph.Elements())
                 {
-                    if (item.Name==W+"r") text.Append(Run(item,code));
+                    if (item.Name==W+"r") text.Append(Run(item,code,inTable));
                     else if (item.Name==W+"hyperlink")
                     {
-                        string label = String.Concat(item.Elements(W+"r").Select(r=>Run(r,code))), target;
+                        string label = String.Concat(item.Elements(W+"r").Select(r=>Run(r,code,inTable))), target;
                         text.Append(links.TryGetValue((string)item.Attribute(R+"id")??"",out target) ?
                             "["+label+"]("+target.Replace(")","%29")+")" : label);
                     }
                     else if (item.Name==W+"ins" || item.Name==W+"sdt" || item.Name==W+"smartTag")
-                        foreach (var run in item.Descendants(W+"r")) text.Append(Run(run,code));
+                        foreach (var run in item.Descendants(W+"r")) text.Append(Run(run,code,inTable));
                 }
                 string value = text.ToString();
-                if (code) return "\x60\x60\x60\n"+value+"\n\x60\x60\x60";
+                if (code)
+                {
+                    string fence = CodeFence(value,3);
+                    return fence+"\n"+value+"\n"+fence;
+                }
                 Match heading = Regex.Match(style,@"^(heading|标题)\s*([1-6])$",RegexOptions.IgnoreCase);
                 if (heading.Success) return new string('#',heading.Groups[2].Value[0]-'0')+" "+value;
                 if (style=="Title" || style=="标题") return "# "+value;
@@ -607,8 +666,8 @@ namespace Inkstone
                         bool header = true;
                         foreach (var row in item.Elements(W+"tr"))
                         {
-                            var cells = row.Elements(W+"tc").Select(cell=>String.Join("<br>",cell.Elements(W+"p").Select(Paragraph))
-                                .Replace("|","\\|").Replace("\n","<br>")).ToArray();
+                            var cells = row.Elements(W+"tc").Select(cell=>String.Join("<br>",cell.Elements(W+"p").Select(p=>Paragraph(p,true)))
+                                .Replace("\n","<br>")).ToArray();
                             markdown.Append("| ").Append(String.Join(" | ",cells)).Append(" |\n");
                             if (header) markdown.Append("| ").Append(String.Join(" | ",Enumerable.Repeat("---",cells.Length))).Append(" |\n");
                             header = false;

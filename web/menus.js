@@ -297,7 +297,7 @@
     if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.metaKey) return;
     if (!panels.length && !e.ctrlKey && !e.altKey && !/^F\d+$/.test(e.key)) return;
     if (document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])') ||
-        e.target.closest?.('input, select, textarea:not(#source), [role=dialog]')) return;
+        (!panels.length && e.target.closest?.('input, select, textarea:not(#source), [role=dialog]'))) return;
     const access = e.altKey && !e.ctrlKey && !e.shiftKey ?
       top.findIndex(entry => entry.label.endsWith('(' + e.key.toUpperCase() + ')')) : -1;
     if (access !== -1) openRoot(access, true);

@@ -441,24 +441,40 @@
     ++looking;
     clearTimeout(timer);
     if (tab === 'outline') renderOutline();
+    else if (!query.value.trim()) find();
     else {
-      if (query.value.trim()) message('正在搜索…');
+      message('正在搜索…');
       timer = setTimeout(find,280);
     }
   }
+  // Matching in the original text preserves UTF-16 offsets. Lowercasing the
+  // whole line can change its length (for example, a dotted capital I).
+  function literal(term) {
+    return new RegExp(term.replace(/[.*+?^$()|[\]\\]/g,'\\$&'),'iu');
+  }
   async function openHit(hit, term) {
     if (!same(current,hit.path) && !await run('openRecent',hit.path)) return;
-    const {text} = get();
-    let start = 0;
-    for (let i=1; i<hit.line; ++i) {
-      const end = text.indexOf('\n',start);
-      if (end < 0) return;
-      start = end+1;
+    const {text,path} = get();
+    if (!same(path,hit.path) || !searching || query.value.trim()!==term) return;
+    // Disk matches can be out of date if the user inserted or removed lines.
+    // Use the closest surviving match, never the stale line's first character.
+    const pattern=literal(term);
+    let start=0, closest, distance=Infinity;
+    for (let line=1; start<=text.length && line-hit.line<distance; line++) {
+      const end=text.indexOf('\n',start);
+      const match=pattern.exec(text.slice(start,end<0 ? undefined : end));
+      if (match) {
+        closest=start+match.index;
+        distance=Math.abs(line-hit.line);
+      }
+      if (end<0) break;
+      start=end+1;
     }
-    const lineEnd = text.indexOf('\n',start);
-    const match = text.slice(start,lineEnd<0 ? undefined : lineEnd).toLowerCase().indexOf(term.toLowerCase());
-    if (match >= 0) jump(start+match,start+match+term.length);
-    else jump(start);
+    if (closest!=null) jump(closest,closest+term.length);
+    else {
+      const status=body.querySelector('.sd-results');
+      if (status) status.textContent='当前文档中已找不到该匹配，请刷新搜索结果。';
+    }
   }
   async function find() {
     if (!searching || !shown) return;
@@ -473,11 +489,12 @@
       const rows = await call('search',{path:root,query:term});
       if (seq !== looking || !searching || !shown) return;
       const frag = document.createDocumentFragment();
+      const pattern=literal(term);
       frag.append(make('div','sd-results',rows.length === 300 ? '显示前 300 处匹配' : rows.length + ' 处匹配'));
       for (const hit of rows) {
         const n = documentRow(hit,hit.snippet,() => openHit(hit,term));
         n.firstChild.append(make('small','sd-line',' · ' + hit.line));
-        const i = hit.snippet.toLowerCase().indexOf(term.toLowerCase());
+        const i = hit.snippet.search(pattern);
         if (i >= 0) n.lastChild.replaceChildren(hit.snippet.slice(0,i),
           make('mark','',hit.snippet.slice(i,i+term.length)),hit.snippet.slice(i+term.length));
         frag.append(n);

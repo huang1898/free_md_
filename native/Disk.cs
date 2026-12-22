@@ -139,7 +139,10 @@ namespace Inkstone
                 if (i == after.Length - 1) break;
                 int index = i >= after.Length - suffix ? i + before.Length - after.Length :
                     i < prefix || before.Length == after.Length ? i : -1;
-                output.Append(index >= 0 && index < breaks.Count ? breaks[index] : newline);
+                string separator = index >= 0 && index < breaks.Count ? breaks[index] : newline;
+                // Deleting the text between a bare CR and LF must still leave two breaks.
+                if (separator == "\n" && output.Length > 0 && output[output.Length-1] == '\r') output.Append('\r');
+                output.Append(separator);
             }
             return output.ToString();
         }
@@ -239,7 +242,10 @@ namespace Inkstone
                                     int index = value.IndexOf(query, StringComparison.OrdinalIgnoreCase);
                                     if (index < 0) continue;
                                     int start = Math.Max(0, index - 40);
-                                    string snippet = value.Substring(start, Math.Min(value.Length - start, 180)).Trim();
+                                    int end = Math.Min(value.Length, start + 180);
+                                    if (start > 0 && Char.IsLowSurrogate(value[start])) start--;
+                                    if (end < value.Length && Char.IsLowSurrogate(value[end])) end++;
+                                    string snippet = value.Substring(start, end - start).Trim();
                                     hits.Add(new { path = item.FullName, name = item.Name, line = line, snippet = snippet });
                                 }
                             }
@@ -309,6 +315,17 @@ namespace Inkstone
                     return LocalImage(documentPath, uri.LocalPath);
                 }
                 if (url.IndexOf(':') >= 0 && (url.Length < 3 || url[1] != ':' || (url[2] != '\\' && url[2] != '/'))) return null;
+                // Picker paths are native Windows names: a literal "%20" can be part of the filename.
+                if (url.Contains("%") && Path.IsPathRooted(url))
+                {
+                    try
+                    {
+                        string literal = LocalImage(documentPath, url);
+                        if (literal != null) return literal;
+                    }
+                    catch (FileNotFoundException) { }
+                    catch (DirectoryNotFoundException) { }
+                }
                 return LocalImage(documentPath, Uri.UnescapeDataString(url));
             }
             catch (ArgumentException) { }

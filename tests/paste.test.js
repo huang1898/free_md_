@@ -17,6 +17,12 @@ const browser = [
 
 const samples = [
   ['纯文本', '', '一\r\n二', '一\n二'],
+  ['Windows 剪贴板格式', 'Version:1.0\r\nStartHTML:0000000105\r\nEndHTML:0000000200\r\nStartFragment:0000000137\r\nEndFragment:0000000168\r\nSourceURL:https://example.invalid/\r\n<html><body><!--StartFragment--><b>选区</b><!--EndFragment--></body></html>', '选区', '**选区**'],
+  ['Windows 剪贴板中的表格行', 'Version:0.9\r\nStartHTML:-1\r\nEndHTML:-1\r\n<table><!--StartFragment--><tr><td>甲</td><td>乙</td></tr><!--EndFragment--></table>', '甲\t乙', '| 甲 | 乙 |\n| --- | --- |'],
+  ['剪贴板片段中缺失标签时保留纯文本', 'Version:0.9\r\nStartHTML:-1\r\nEndHTML:-1\r\n', '甲\n乙', '甲\n乙'],
+  ['代码中的 HTML 换行', '<pre>第一行<br>第二行</pre>', '', '~~~\n第一行\n第二行\n~~~'.replaceAll('~', String.fromCharCode(96))],
+  ['保留从零开始的序号', '<ol start="0"><li>准备</li><li>运行</li></ol>', '', '0. 准备\n1. 运行'],
+  ['单元格中连续的反斜杠和竖线', '<table><tr><td>A\\|B</td><td>C</td></tr></table>', '', '| A\\\\\\|B | C |\n| --- | --- |'],
   ['保留已有 Markdown', '<div><span># 标题</span></div><div>**粗体**</div>', '# 标题\n**粗体**', '# 标题\n**粗体**'],
   ['剪贴板元数据不改变原有换行', '<meta charset="utf-8"><style>div{color:red}</style><div>A</div><div>B</div>', 'A\nB', 'A\nB'],
   ['编辑器生成的非粗体外壳', '<b style="font-weight: normal"><p>甲</p><p>乙</p></b>', '甲\n乙', '甲\n乙'],

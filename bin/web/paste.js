@@ -31,6 +31,10 @@
   }
 
   function code(node) {
+    if (node.querySelector('br')) {
+      node=node.cloneNode(true);
+      node.querySelectorAll('br').forEach(br=>br.replaceWith('\n'));
+    }
     const value = node.textContent.replace(/\r\n?/g, '\n');
     if (!value) return '';
     const max = (value.match(/`+/g) || []).reduce((m, t) => Math.max(m, t.length), 0);
@@ -46,7 +50,7 @@
   }
 
   function list(node, children) {
-    let number = Number.parseInt(node.getAttribute('start'), 10) || 1;
+    let number = node.start ?? 1;
     const items = [];
     for (const li of node.children) {
       if (li.tagName !== 'LI') continue;
@@ -75,7 +79,7 @@
         const col = row.length;
         let n = Math.min(cell.colSpan || 1, 256);
         if (col + n > 2048 || cells + col + n > 250000) throw new RangeError('表格太大');
-        const value = line(children(cell)).replace(/\|/g, '\\|');
+        const value = line(children(cell)).replace(/(\\*)\|/g, (_,slashes)=>slashes.repeat(2)+'\\|');
         const alignment = cell.style.textAlign || cell.getAttribute('align');
         if (!align[col]) align[col] = alignment === 'center' ? ':---:' : alignment === 'right' ? '---:' : '---';
         for (let i = 0; i < n; i++) {
@@ -100,6 +104,14 @@
   function convert(html, plain = '') {
     plain = plain.replace(/\r\n?/g, '\n');
     if (!html || html.length > 16 * 1024 * 1024) return plain;
+    // WinForms returns the CF_HTML envelope, while WebView's paste event
+    // normally provides just HTML. Offsets in the envelope count UTF-8 bytes.
+    if (/^\uFEFF?Version:[^\n]*\nStartHTML:/i.test(html)) {
+      const fragment=html.match(/<!--\s*StartFragment\s*-->([\s\S]*?)<!--\s*EndFragment\s*-->/i);
+      html=fragment ? fragment[1] : html.slice(Math.max(0,html.indexOf('<')));
+      if (/^\s*<(?:tr|thead|tbody|tfoot)\b/i.test(html)) html='<table>'+html+'</table>';
+      else if (/^\s*<t[dh]\b/i.test(html)) html='<table><tr>'+html+'</tr></table>';
+    }
     const template = document.createElement('template');
     template.innerHTML = html;
     let rich = false, skipped = false;

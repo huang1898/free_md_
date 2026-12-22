@@ -58,6 +58,22 @@ function createEditor({state:s,changed,selected,run,toast}) {
     }
     return b;
   }
+  // A rendered escape is one visible character but two source positions.
+  // Only suppress the prefix when the parser marked it as hidden.
+  function hiddenEscape(i) {
+    return !s.source && s.text[i]==='\\' && blockAt(i)?.querySelector('.escape[data-i="'+i+'"]');
+  }
+  function boundary(p) { return hiddenEscape(p-1) ? p-1 : p; }
+  function cellAt(p) {
+    if(s.source) return;
+    const block=blockAt(p);
+    if(block?.classList.contains('gridwrap')) {
+      for(const cell of block.querySelectorAll('th,td')) {
+        if(+cell.dataset.at>p) break;
+        if(+cell.dataset.end>=p) return cell;
+      }
+    }
+  }
   function point(p) {
     let block=blockAt(p);
     if(!block) return [rich,0];
@@ -120,7 +136,17 @@ function createEditor({state:s,changed,selected,run,toast}) {
     if(prior!==next){prior?.classList.remove('current');next?.classList.add('current');}
     selected();
   }
+  let staticTable=null;
   function render(focus=true,scroll=true,force=false) {
+    // In a plain table, moving between cells doesn't reveal any syntax.
+    // Keep the DOM, but always remap selection and refresh the table controls.
+    if(!force && !s.source && staticTable && staticTable.revision===revision &&
+       staticTable.node===blockAt(s.pos) && staticTable.node.parentNode===rich) {
+      putSelection(focus);mark();
+      if(scroll) ensure();
+      return;
+    }
+    staticTable=null;
     let result;
     try {
       result=Markdown.render(s.text,{pos:s.source||s.readonly||s.from!==s.to||s.passive?-1:s.pos,media:s.media,remote:s.remote,outlineOnly:s.source});
@@ -143,10 +169,18 @@ function createEditor({state:s,changed,selected,run,toast}) {
       if(force || start+tail<Math.max(cached.length,blocks.length)) {
         const template=document.createElement('template');
         template.innerHTML=blocks.slice(start,blocks.length-tail).join('');
-        while(rich.children.length>start+tail) rich.children[start].remove();
+        if(rich.children.length>start+tail) {
+          const removed=document.createRange();
+          removed.setStart(rich,start);
+          removed.setEnd(rich,rich.children.length-tail);
+          removed.deleteContents();
+        }
         rich.insertBefore(template.content,rich.children[start]||null);
       }
       cached=blocks;
+      const current=blockAt(s.pos);
+      if(current?.classList.contains('gridwrap') && !current.querySelector('.syntax:not(.escape)') &&
+          !rich.querySelector('.syntax.shown,.rawcode:not(.yaml)')) staticTable={node:current,revision};
       if(rich.querySelector('.ink-diagram, [data-mermaid], .ink-mermaid')) void Enrich.hydrate?.(rich);
     }
     putSelection(focus);
@@ -169,6 +203,7 @@ function createEditor({state:s,changed,selected,run,toast}) {
       restored=null;
       a=offset(sel.anchorNode,sel.anchorOffset);b=offset(sel.focusNode,sel.focusOffset);
       if(a==null || b==null) return false;
+      a=boundary(a);b=boundary(b);
     }
     if(s.pos===b&&s.from===Math.min(a,b)&&s.to===Math.max(a,b)) return false;
     s.passive=false;select(a,b,b);return true;
@@ -197,7 +232,8 @@ function createEditor({state:s,changed,selected,run,toast}) {
       last.insert+=change.insert;last.after=change.after;last.time=change.time;
     } else history.push(change);
     bytes+=change.old.length+change.insert.length;
-    trimUndo();future.length=0;
+    for(const dropped of future) bytes-=dropped.old.length+dropped.insert.length;
+    future.length=0;trimUndo();
     revision++;
     changed();render(focus);return true;
   }
@@ -211,19 +247,43 @@ function createEditor({state:s,changed,selected,run,toast}) {
   }
   function replace(str,from=s.from,to=s.to,group='') {
     str=str.replace(/\r\n?/g,'\n');
-    return apply({text:s.text.slice(0,from)+str+s.text.slice(to),from:from+str.length,to:from+str.length},true,group);
+    let padding='';
+    if(!s.source && (/[\n|]/.test(str) || s.text[to]==='|')) {
+      const cell=cellAt(from);
+      if(cell && to<=+cell.dataset.end) {
+        const before=s.text.slice(+cell.dataset.at,from);
+        str=Commands.escapeCell(str,before,s.text.slice(to,+cell.dataset.end));
+        // A trailing backslash next to the border of a compact cell escapes its pipe.
+        // Add invisible padding *after* the caret, leaving the next keystroke in place.
+        if(to===+cell.dataset.end && s.text[to]==='|' && (before+str).match(/\\+$/)?.[0].length%2) padding=' ';
+      }
+    }
+    return apply({text:s.text.slice(0,from)+str+padding+s.text.slice(to),from:from+str.length,to:from+str.length},true,group);
   }
   function command(id,arg) {
     if(id==='undo'||id==='redo') return undo(id==='undo');
     if(id==='selectAll') {select(0,s.text.length);render(true,false);return;}
     if(id==='jumpSelection') {putSelection();ensure(true);return;}
+    if(id==='softEnter') {
+      const cell=cellAt(s.from);
+      if(cell && s.to<=+cell.dataset.end) return replace('<br>');
+    }
     const next=Commands.apply(id,s.text,s.from,s.to,arg);
     if(next) apply(next);
   }
   function erase(back,word) {
     if(s.from!==s.to) return replace('');
-    const p=s.pos, str=s.text;
+    const p=boundary(s.pos), str=s.text;
     if(back && p===0 || !back && p===str.length) return;
+    const cell=cellAt(p);
+    if(cell && p===Number(back?cell.dataset.at:cell.dataset.end)) return;
+    if(cell && (back?str[p-1]==='>':str[p]==='<')) {
+      const br=(back?str.slice(+cell.dataset.at,p).match(/<br\s*\/?>$/i):str.slice(p,+cell.dataset.end).match(/^<br\s*\/?>/i))?.[0];
+      if(br) {
+        const i=back?p-br.length:p;
+        if(cell.querySelector('[data-obj="'+i+'"] br')) return replace('',i,i+br.length);
+      }
+    }
     let a=p,b=p;
     const chunk=back?str.slice(Math.max(0,p-256),p):str.slice(p,p+256);
     if(word) {
@@ -233,6 +293,9 @@ function createEditor({state:s,changed,selected,run,toast}) {
     else b+=segmenter.segment(chunk).containing(0).segment.length;
     if(!s.source && back && str.slice(Math.max(0,p-2),p)==='\n\n') a=p-2;
     if(!s.source && !back && str.slice(p,p+2)==='\n\n') b=p+2;
+    if(back) a=boundary(a);
+    else if(hiddenEscape(b-1)) b++;
+    if(cell) {a=Math.max(+cell.dataset.at,a);b=Math.min(+cell.dataset.end,b);}
     replace('',a,b);
   }
   function before(e) {
@@ -244,6 +307,13 @@ function createEditor({state:s,changed,selected,run,toast}) {
     if(kind==='insertText' || kind==='insertReplacementText') {
       let t=e.data??e.dataTransfer?.getData('text/plain');
       if(t==null) return;
+      if(kind==='insertReplacementText' && !s.source) {
+        const range=e.getTargetRanges?.()[0];
+        if(range) {
+          const a=offset(range.startContainer,range.startOffset),b=offset(range.endContainer,range.endOffset);
+          if(a!=null && b!=null) return replace(t,boundary(a),boundary(b));
+        }
+      }
       const pairs={'(':')','[':']','{':'}','"':'"','（':'）','“':'”','【':'】'};
       if(s.pair && Object.hasOwn(pairs,t)) {
         let a=s.from,b=s.to;
@@ -318,9 +388,10 @@ function createEditor({state:s,changed,selected,run,toast}) {
     });
     node.addEventListener('compositionend',e=>{
       sourceWrap.classList.remove('composing');
+      if(!composing) return;
       composing=false;select(...composingAt);
-      cached=[];rich.replaceChildren();
-      if(e.data) replace(e.data);else render(true,false,true);
+      cached=[];
+      if(!e.data || !replace(e.data)) render(true,false,true);
     });
     node.addEventListener('contextmenu',e=>{
       e.preventDefault();readSelection();Menus.context(e.clientX,e.clientY);

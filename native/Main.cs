@@ -159,8 +159,10 @@ namespace Inkstone
         }
         object Adopt(Document next)
         {
+            // Existing image elements keep their original URL across Ctrl+S.
+            if (doc == null || doc.path != next.path)
+                mediaKey = Guid.NewGuid().ToString("N");
             doc = next;
-            mediaKey = Guid.NewGuid().ToString("N");
             return new { doc, media = Media + mediaKey + "/" };
         }
         string PickFile(string filter)
@@ -230,7 +232,7 @@ namespace Inkstone
                 if (exchange)
                 {
                     string source = doc.path;
-                    await Task.Run(() => Exchange.Export(kind,temp,data,source));
+                    await Task.Run(() => Exchange.Export(kind,temp,data,source,Path.GetFileNameWithoutExtension(path)));
                 }
                 else if (kind == "pdf")
                 {

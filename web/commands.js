@@ -116,13 +116,46 @@
     return ranges.sort((a, b) => (a.to - a.from) - (b.to - b.from))[0] || { text, from: start, to: end };
   }
 
+  function tablePipes(line) {
+    const pipes = [];
+    if (!line.includes('|')) return pipes;
+    // Pair equal backtick runs before skipping escapes. Inside a code span even a
+    // backslash immediately before the closing delimiter is just code.
+    const tokens = [...line.matchAll(/`+|\|/g)];
+    const next = new Map();
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      const token = tokens[i][0];
+      if (token[0] !== '`') continue;
+      tokens[i].close = next.get(token.length);
+      next.set(token.length, i);
+    }
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      let start = token.index;
+      while (start && line[start-1] === '\\') start--;
+      if ((token.index - start) % 2) continue;
+      if (token.close != null) i = token.close;
+      else if (token[0] === '|') pipes.push(token.index);
+    }
+    return pipes;
+  }
+
+  // Escape only newly inserted separators. Existing Markdown and code stay byte-for-byte intact.
+  function escapeCell(value, before = '', after = '') {
+    value = value.replace(/\r\n?|\n/g, '<br>');
+    if (!value.includes('|')) return value;
+    let out = '', start = 0;
+    for (const pipe of tablePipes(before + value + after)) {
+      const i = pipe - before.length;
+      if (i < 0 || i >= value.length) continue;
+      out += value.slice(start, i) + '\\|';
+      start = i + 1;
+    }
+    return out + value.slice(start);
+  }
   // Return cell ranges in the original line so navigation does not reformat its contents.
   function cellsOf(line) {
-    const pipes = [];
-    for (let i = 0; i < line.length; i++) {
-      if (line[i] === '\\') { i++; continue; }
-      if (line[i] === '|') pipes.push(i);
-    }
+    const pipes = tablePipes(line);
     if (!pipes.length) return null;
     if (line.slice(0, pipes[0]).trim()) pipes.unshift(-1);
     if (line.slice(pipes[pipes.length - 1] + 1).trim()) pipes.push(line.length);
@@ -141,7 +174,7 @@
     if (!text.slice(here, lineEnd(text, here)).includes('|') || fenceAt(text, here)) return null;
     while (start) {
       const prev = lineStart(text, start - 1);
-      if (!text.slice(prev, start - 1).includes('|')) break;
+      if (!cellsOf(text.slice(prev, start - 1))) break;
       start = prev;
     }
     const lines = [];
@@ -153,10 +186,9 @@
     }
     const index = lines.findIndex(l => l.start === here);
     if (index < 0) return null;
-    let sep = -1;
-    for (let i = 1; i <= Math.min(index + 1, lines.length - 1); i++) {
-      if (separator(lines[i].cells) && lines[i - 1].cells.length === lines[i].cells.length) sep = i;
-    }
+    // Only the first valid header counts. A body row of dashes is still data.
+    const sep = lines.findIndex((line, i) => i > 0 && i <= index + 1 &&
+      separator(line.cells) && lines[i - 1].cells.length === line.cells.length);
     if (sep < 1) return null;
     const data = lines.slice(sep - 1);
     const ri = index - sep + 1, cells = data[ri].cells;
@@ -189,8 +221,7 @@
     const matrix = Array.from({ length: rows }, () => Array(cols).fill(''));
     if (header) matrix[0] = header.map(c => c.value);
     else source.forEach((row, i) => {
-      row.forEach((value, j) => { matrix[i][j] = value.replace(/(\\*)\|/g,
-        (_, slashes) => slashes + (slashes.length % 2 ? '|' : '\\|')); });
+      row.forEach((value, j) => { matrix[i][j] = escapeCell(value); });
     });
     return renderTable(text, from, to, matrix, Array(cols).fill('---'), header ? 1 : 0, 0);
   }
@@ -200,7 +231,10 @@
       if (id === 'enter') row++;
       if (id === 'tab' && ++col >= cols) { col = 0; row++; }
       if (id === 'shiftTab' && --col < 0) { col = cols - 1; row--; }
-      if (row < 0) return { text, from, to: from };
+      if (row < 0) {
+        const first = from + data[0].cells[0].from;
+        return { text, from: first, to: first };
+      }
       if (row < rows) {
         const line = data[row > 0 ? row + 1 : 0], cell = line.cells[col];
         if (cell) return { text, from: line.start + cell.from, to: line.start + cell.to };
@@ -437,7 +471,7 @@
     }
   }
 
-  const api = { apply, tableAt };
+  const api = { apply, tableAt, cellsOf, escapeCell };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.Commands = api;
 })(typeof window !== 'undefined' ? window : null);

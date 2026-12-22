@@ -84,8 +84,11 @@ input[type=checkbox]{accent-color:var(--accent);vertical-align:middle}
 #paint .hljs-section{color:var(--accent)}
 .paper .gridwrap{overflow-x:auto}
 .paper table{border-collapse:collapse;width:100%;white-space:normal}
-.paper td,.paper th{border:1px solid var(--line);min-width:3em;white-space:pre-wrap;padding:6px 13px;vertical-align:top}
-.paper tr:nth-child(even){background:var(--code)}
+.paper td,.paper th{border:1px solid var(--line);min-width:3em;white-space:pre-wrap;padding:6px 13px;vertical-align:middle;overflow-wrap:break-word}
+.paper .numeric{white-space:nowrap}
+.paper th{min-width:calc(2em + 27px)}
+.paper tr:nth-child(odd){background:var(--code)}
+#write[contenteditable=true] .gridwrap.current{margin-top:24px}
 .paper td:focus-within{outline:1px solid var(--accent)}
 #toolbar,#tablebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px;border-bottom:1px solid var(--line);padding:4px;user-select:none}
 #toolbar button{min-width:30px;font-family:"Segoe UI","Microsoft YaHei",sans-serif}
