@@ -71,6 +71,30 @@ async function checks() {
   $('replaceOne').click();
   sent.at(-1).job.onmessage({data:{count:3,edit:{text:'1 22 x333',from:6,to:6}}});
   output('zeroWidth',sent.at(-1).data.mode);
+
+  // A cancelled worker might already have queued a reply. It must not jump
+  // or replace the counter for the new search, even with an unchanged caret.
+  const oldReply=sent.at(-1).job.onmessage;
+  $('find').value='333';
+  $('case').click();
+  const newReply=sent.at(-1).job.onmessage;
+  oldReply({data:{count:4,hit:{from:0,to:0,index:1},ranges:[]}});
+  output('staleQuery',[state.from,state.to]);
+  newReply({data:{count:1,hit:{from:6,to:9,index:1},ranges:[6,9]}});
+  output('newQuery',[state.from,state.to,$('matches').textContent]);
+
+  $('find').value='22';
+  $('case').click();
+  const closingReply=sent.at(-1).job.onmessage;
+  Find.close();
+  closingReply({data:{count:1,hit:{from:2,to:4,index:1},ranges:[2,4]}});
+  output('closedQuery',[state.from,state.to,$('findbar').hidden]);
+
+  state.text='音'.repeat(5001);state.from=state.to=0;
+  $('find').value='音';
+  Find.run('findPrev');
+  sent.at(-1).job.onmessage({data:{count:5001,hit:{from:5000,to:5001,index:5001},ranges:[0,1]}});
+  output('many',[$('matches').textContent,$('find').getAttribute('aria-invalid')]);
   Find.close();
   Menus.init($('menubar'),()=>{},()=>({}));
   $('find').focus();
@@ -104,6 +128,7 @@ test('表格导出、搜索跳转及查找窗口', {skip: !browser && '需要 Ch
     plain:'A\tB\n0.1\t\n\t甲\n乙', text:'A\tB\n0.1\t\n\t甲\n乙',
     links:['./test.md#part','https://example.invalid/','#'],
     highlight:'abc',jump:[10,13,'abc'],obsolete:1,keptResults:true,cleared:false,
-    regex:'\\d+',late:[5,5],zeroWidth:'next',menuClosed:true
+    regex:'\\d+',late:[5,5],zeroWidth:'next',staleQuery:[6,6],
+    newQuery:[6,9,'1 / 1'],closedQuery:[6,9,true],many:['5001 / 5001','false'],menuClosed:true
   });
 });

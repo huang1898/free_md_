@@ -1,4 +1,4 @@
-﻿param([string]$Fixture, [string]$Archive)
+﻿param([string]$Fixture, [string]$Archive, [switch]$Search)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $dir=Join-Path $env:TEMP ('freemd-check-'+[guid]::NewGuid().ToString('N'))
@@ -23,13 +23,19 @@ foreach($doc in '编辑说明.md','使用指南.md') {
     if ((Get-FileHash -LiteralPath (Join-Path $bin $doc)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root $doc)).Hash) {throw "Outdated document: $doc"}
 }
 $script=Join-Path $bin 'web\smoke.js'
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'smoke.js') -Destination $script -Force
+$scenario=if ($Search) {'search.js'} else {'smoke.js'}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot $scenario) -Destination $script -Force
 $process=Start-Process -FilePath (Join-Path $bin 'freemd.exe') -ArgumentList @('--self-test',('"' + $dir + '"')) -PassThru -WindowStyle Hidden
 if (!$process.WaitForExit(60000)) { throw "Smoke window timed out. PID $($process.Id)" }
 $data=Get-Content -LiteralPath $log -Raw -Encoding utf8 | ConvertFrom-Json
 if ($data.error) { throw $data.error }
 $data | ConvertTo-Json -Depth 5 -Compress
 if ((Get-FileHash -LiteralPath $copy).Hash -ne $hash) { throw 'File bytes changed after roundtrip' }
+if ($Search) {
+  if ($Fixture -and (Get-FileHash -LiteralPath $Fixture).Hash -ne $hash) { throw 'Source file changed' }
+  Write-Output ("WebView2 search: {0} checks passed." -f $data.results.Count)
+  return
+}
 foreach($ext in 'html','txt','png','pdf','docx','epub','rtf'){
   $f=Get-Item -LiteralPath (Join-Path $dir "output.$ext")
   if ($f.Length -lt 10) {throw "Invalid $ext output"}

@@ -6,9 +6,10 @@ function createEditor({state:s,changed,selected,run,toast}) {
   const history=[], future=[];
   const paint=document.getElementById('paint'), sourceWrap=src.parentElement;
   src.onscroll=()=>{paint.scrollTop=src.scrollTop;};
-  let lastPaint=null, lastViewport=null;
+  let lastPaint=null, lastViewport=null, viewVersion=0, plainPreview=false;
   function sourcePaint() {
     if(lastPaint!==s.text) {
+      viewVersion++;
       if(s.text.length<50000) paint.innerHTML=Enrich.code(s.text,'markdown');
       else paint.textContent=s.text;
       if(!s.text || s.text.endsWith('\n')) paint.append('\u200b');
@@ -147,9 +148,11 @@ function createEditor({state:s,changed,selected,run,toast}) {
       return;
     }
     staticTable=null;
+    const pos=s.source||s.readonly||s.from!==s.to||s.passive?-1:s.pos;
+    plainPreview=pos===-1 && !s.source;
     let result;
     try {
-      result=Markdown.render(s.text,{pos:s.source||s.readonly||s.from!==s.to||s.passive?-1:s.pos,media:s.media,remote:s.remote,outlineOnly:s.source});
+      result=Markdown.render(s.text,{pos,media:s.media,remote:s.remote,outlineOnly:s.source});
     } catch (e) {
       s.source=true;sourceWrap.hidden=false;scroller.hidden=true;
       result={blocks:[],headings:[]};
@@ -167,6 +170,7 @@ function createEditor({state:s,changed,selected,run,toast}) {
       while(start<cached.length && cached[start]===blocks[start]) start++;
       while(tail<Math.min(cached.length,blocks.length)-start && cached[cached.length-1-tail]===blocks[blocks.length-1-tail]) tail++;
       if(force || start+tail<Math.max(cached.length,blocks.length)) {
+        viewVersion++;
         const template=document.createElement('template');
         template.innerHTML=blocks.slice(start,blocks.length-tail).join('');
         if(rich.children.length>start+tail) {
@@ -209,7 +213,13 @@ function createEditor({state:s,changed,selected,run,toast}) {
     s.passive=false;select(a,b,b);return true;
   }
   function jump(a,b=a,focus=true) {
-    s.passive=false;select(a,b);render(focus,false);ensure(true);
+    s.passive=false;select(a,b);
+    // Search selects text without revealing Markdown delimiters. Successive
+    // jumps can reuse a preview that already has its syntax hidden.
+    if(!focus && a!==b && (s.source || plainPreview)) {
+      putSelection(false);mark();
+    } else render(focus,false);
+    ensure(true);
   }
   function trimUndo() {
     while(history.length>300 || (bytes>16000000 && history.length>1)) {
@@ -442,6 +452,6 @@ function createEditor({state:s,changed,selected,run,toast}) {
     select(0);s.passive=true;
     render(true,false,true);src.scrollTop=scroller.scrollTop=0;
   }
-  return {render,command,jump,apply,replace,mode,reset,blockAt,focus:()=>putSelection(),get revision(){return revision;},
+  return {render,command,jump,apply,replace,mode,reset,blockAt,focus:()=>putSelection(),get revision(){return revision;},get viewVersion(){return viewVersion;},
     get canUndo(){return !!history.length;},get canRedo(){return !!future.length;},get composing(){return composing;}};
 }

@@ -22,7 +22,8 @@
       <div id="findbar" hidden>
         <div><button id="expand" title="显示替换">›</button><input id="find" placeholder="查找" aria-label="查找">
           <button id="case" title="区分大小写">Aa</button><button id="regex" title="正则表达式">.*</button>
-          <span id="matches"></span><button data-act="findPrev" title="上一个">↑</button><button data-act="findNext" title="下一个">↓</button><button id="hideFind">×</button></div>
+          <span id="matches"></span><button data-act="findPrev" title="上一个 (Shift+Enter)" aria-label="上一个匹配">↑</button><button data-act="findNext" title="下一个 (Enter)" aria-label="下一个匹配">↓</button><button id="hideFind" aria-label="关闭查找">×</button></div>
+        <button id="findSource" hidden>此处仅在源码中可见，查看源码</button>
         <div id="replaceRow" hidden><input id="replacement" placeholder="替换为"><button id="replaceOne">替换</button><button id="replaceAll">全部替换</button></div>
       </div>
       <div id="scroll"><article class="paper" id="write" role="textbox" aria-label="Markdown 编辑区" aria-multiline="true" contenteditable="false" spellcheck="false"></article></div>

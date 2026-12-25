@@ -105,7 +105,20 @@ input[type=checkbox]{accent-color:var(--accent);vertical-align:middle}
 #findbar{top:2px;right:18px;padding:6px;max-width:calc(100% - 20px)}
 #findbar div{display:flex;align-items:center;gap:2px}
 #findbar input{flex:1;width:175px}
-#matches{color:var(--muted);font-size:11px;min-width:38px;text-align:center}
+#matches{color:var(--fg);font:12px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;min-width:38px;text-align:center;white-space:nowrap}
+#findSource{color:var(--accent);margin:4px 0 0 23px;font-size:12px;white-space:normal;text-align:left}
+#work{--find-bg:#ffea83;--find-current:#ff9f32;--find-ink:#221600}
+[data-theme=Night] #work{--find-bg:#ffe694;--find-current:#ffa34c}
+::highlight(find-match){color:var(--find-ink);background-color:var(--find-bg)}
+::highlight(find-current){color:var(--find-ink);background-color:var(--find-current);text-decoration:underline}
+/* Native selection paints above custom highlights when the editor regains focus. */
+#work.find-active #write::selection,#work.find-active #write *::selection,#work.find-active #source::selection{
+  color:var(--find-ink);background:var(--find-current)
+}
+#work:not(.find-active):has(#findbar:focus-within) :is(#write,#write *,#source)::selection{
+  color:inherit;background:transparent
+}
+#find[aria-invalid=true]{outline-color:#bf3e35}
 #replaceRow{padding:4px 0 0 23px}
 #dialog{width:min(415px,93vw);padding:21px 25px;background:var(--bg);color:var(--fg);border-radius:8px;border:1px solid var(--line);box-shadow:0 10px 34px #0003}
 dialog::backdrop{background:#0002}

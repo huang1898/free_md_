@@ -100,6 +100,7 @@ function selected() {
   s.table=s.source ? !!Commands.tableAt(s.text,s.pos) : !!editor.blockAt(s.pos)?.classList.contains('gridwrap');
   s.canUndo=editor.canUndo;s.canRedo=editor.canRedo;
   Side.active();tableBar();
+  Find.repaint();
   $('mode').textContent=[s.readonly?'只读':'',s.source?'行 '+s.text.slice(0,s.pos).split('\n').length+'　列 '+(s.pos-(s.pos?s.text.lastIndexOf('\n',s.pos-1):-1)):''].filter(Boolean).join('　');
   clearTimeout(updateCount);updateCount=setTimeout(stats,120);
 }
@@ -335,7 +336,7 @@ async function run(id,arg) {
         if(result) editor.command('table',{rows:+result.rows,cols:+result.cols});else editor.focus();return;
       }
       case 'find':case 'replace':case 'findPrev':case 'findNext':return Find.run(id);
-      case 'source':editor.mode(!s.source);appearance();return;
+      case 'source':editor.mode(!s.source);appearance();Find.repaint(true);return;
       case 'sidebar':case 'outline':case 'files':case 'tree':case 'globalSearch':
         s.sidebar=id==='sidebar'?!s.sidebar:true;
         if(id!=='sidebar') s.tab=id==='globalSearch'?'tree':id;
@@ -350,7 +351,7 @@ async function run(id,arg) {
         appearance();remember();toast(s.zoom+'%',950);return;
       case 'help':return await open(guide);
       case 'about':
-        await dialog('freemd 0.1.1','<p>Windows 版 Markdown 编辑器 · x64</p><p>使用 Ctrl+/ 切换源码，按 F1 打开使用指南。<br>此工具为独立实现，与 Typora 无关联。</p>','关闭','');
+        await dialog('freemd 0.1.2','<p>Windows 版 Markdown 编辑器 · x64</p><p>使用 Ctrl+/ 切换源码，按 F1 打开使用指南。<br>此工具为独立实现，与 Typora 无关联。</p>','关闭','');
         editor.focus();return;
       default:return editor.command(id,arg);
     }
@@ -377,7 +378,8 @@ async function init() {
   editor=createEditor({state:s,changed,selected,run,toast});
   navigator.locks.request(draftId,()=>new Promise(()=>{}));
   Side.init({el:$('side'),call,run,get:()=>s,jump:editor.jump});
-  Find.init({get:()=>s,jump:editor.jump,apply:editor.apply,focus:editor.focus,toast});
+  Find.init({get:()=>s,jump:editor.jump,apply:editor.apply,focus:editor.focus,toast,
+    viewVersion:()=>editor.viewVersion,showSource:()=>run('source')});
   Menus.init($('menubar'),run,()=>({...s,canReopen:!!historyClosed.length||s.recent.some(p=>p!==s.path)}));
   actionBar($('toolbar'),[['undo','↶','撤销'],['redo','↷','重做'],['h1','H1','一级标题'],['h2','H2','二级标题'],['p','¶','正文'],['bold','𝐁','加粗'],['italic','𝐼','斜体'],['underline','U̲','下划线'],['strike','S̶','删除线'],['highlight','高亮','高亮'],['code','‹/›','行内代码'],['blockquote','❝','引用'],['ul','• ≡','无序列表'],['ol','1. ≡','有序列表'],['task','☑','任务列表'],['link','链接','超链接'],['image','图片','图像'],['table','表格','表格'],['mathblock','∑','公式块']]);
   actionBar($('tablebar'),[['rowAbove','↑＋','上方插入行'],['rowBelow','↓＋','下方插入行'],['colLeft','←＋','左侧插入列'],['colRight','→＋','右侧插入列'],['alignLeft','左','左对齐'],['alignCenter','中','居中'],['alignRight','右','右对齐'],['deleteRow','删行','删除行'],['deleteCol','删列','删除列']]);
